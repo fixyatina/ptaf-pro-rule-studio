@@ -42,7 +42,7 @@ $("status").className="";$("status").textContent="Проверка…";syncUI();
 async function analyze(rev){try{const a=await api("/api/analyze",doc);if(rev!==revision)return;result=a;blockBusy=false;applyAnalysis(a);syncUI()}catch(e){if(rev!==revision)return;blockBusy=false;$("status").className="bad";$("status").textContent=e.message;syncUI()}}
 async function currentAnalysis(){if(sourcePending)throw Error("Сначала исправьте код или верните код блоков.");cancelTasks();const rev=revision;const a=await api("/api/analyze",doc);if(rev!==revision)throw Error("Правило изменилось во время проверки. Повторите действие.");result=a;blockBusy=false;applyAnalysis(a);syncUI();return a}
 function setCode(s){const el=$("code");if(el.value!==s){const top=el.scrollTop,left=el.scrollLeft;el.value=s;el.scrollTop=top;el.scrollLeft=left}highlight(s)}
-function codeScroll(){const el=$("code"),pre=$("code-highlight");pre.scrollTop=el.scrollTop;pre.scrollLeft=el.scrollLeft}
+function codeScroll(){const el=$("code"),pre=$("code-highlight");pre.scrollTop=el.scrollTop;pre.scrollLeft=el.scrollLeft;globalThis.PTAFLineNumbers?.sync(el)}
 function startSourceEdit(){
 if(!catalog)return;
 cancelTasks();dirty=true;sourceMode=true;sourcePending=true;sourceError="";blockBusy=false;closeMenu();syncUI();
@@ -298,7 +298,7 @@ splitter.addEventListener("keydown",e=>{if(e.key==="ArrowUp"||e.key==="ArrowDown
 window.addEventListener("resize",()=>{if(!$("output").classList.contains("collapsed"))resizeCode($("output").getBoundingClientRect().height)});
 $("issues").onclick=async()=>{try{const a=await currentAnalysis(),l=$("issue-list");l.replaceChildren();for(const e of a.errors)l.append(E("div","issue-row",e));for(const e of a.warnings)l.append(E("div","issue-row warn",e));if(!a.errors.length&&!a.warnings.length)l.append(E("p","","Ошибок локальной проверки нет."));$("issue-dialog").showModal()}catch(e){toast(e.message)}};
 $("close-issues").onclick=()=>$("issue-dialog").close();$("close-help").onclick=()=>$("help-dialog").close();
-document.addEventListener("keydown",e=>{if(e.ctrlKey&&e.key.toLowerCase()==="s"){e.preventDefault();if(!$("save").hidden)$("save").click()}if(e.ctrlKey&&!["INPUT","TEXTAREA","SELECT"].includes(document.activeElement?.tagName)){if(e.key.toLowerCase()==="z"){e.preventDefault();e.shiftKey?redo():undo()}if(e.key.toLowerCase()==="y"){e.preventDefault();redo()}}});
+document.addEventListener("keydown",e=>{if($("converter-dialog")?.open)return;if(e.ctrlKey&&e.key.toLowerCase()==="s"){e.preventDefault();if(!$("save").hidden)$("save").click()}if(e.ctrlKey&&!["INPUT","TEXTAREA","SELECT"].includes(document.activeElement?.tagName)){if(e.key.toLowerCase()==="z"){e.preventDefault();e.shiftKey?redo():undo()}if(e.key.toLowerCase()==="y"){e.preventDefault();redo()}}});
 window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue=""}});
 let helpSection="";
 function helpSections(){

@@ -176,3 +176,39 @@ footer{flex-wrap:wrap}
 /* Тип и значение после оператора — тот же размер, что и остальная строка */
 .value-wrap .literal-kind{font-size:1.000000rem;color:#f1f3f7}
 .value-wrap .literal-value{font-size:1.000000rem}
+
+/* Rule converter and shared line-number gutter (0.7.5) */
+#converter-launch{margin-right:5px}
+#converter-dialog{width:min(1420px,96vw);max-width:96vw;max-height:92vh;overflow:auto}
+#converter-dialog .dialoghead{margin-bottom:12px}
+.converter-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.converter-toolbar strong{margin-right:auto}
+.converter-editors{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.converter-panel{min-width:0;display:flex;flex-direction:column}
+.converter-editor{position:relative;height:clamp(160px,40vh,490px);border:1px solid var(--line);border-radius:5px;background:#1c2027;overflow:hidden}
+.converter-editor textarea{position:absolute;top:0;bottom:0;left:0;width:100%;height:100%;box-sizing:border-box;resize:none;border:0;border-radius:0;outline:none;background:transparent;padding:9px 12px;font:1rem/1.55 Consolas,"Courier New",monospace;tab-size:4;letter-spacing:0;white-space:pre;overflow:scroll;color:var(--text)}
+.converter-editor:focus-within{border-color:var(--blue)}
+#converter-dialog .converter-hint{font-size:.8rem;line-height:1.35;margin:7px 0}
+.converter-diagnostics{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+#converter-issues{max-height:19vh;overflow:auto;font-size:.85rem}
+#converter-issues details{padding:7px 2px;border-bottom:1px solid var(--line)}
+#converter-issues summary{cursor:pointer;overflow-wrap:anywhere}
+#converter-issues code{display:block;white-space:pre-wrap;color:var(--muted);padding:4px 14px;font-size:.8rem}
+#converter-dialog .candidate{color:var(--green)}
+#converter-dialog .review{color:var(--amber)}
+#converter-dialog .blocked{color:var(--red)}
+#converter-dialog .info{color:var(--muted)}
+#converter-notice{margin-right:auto}
+#converter-dialog [hidden]{display:none!important}
+.line-editor{--gutter-width:42px}
+.line-gutter{position:absolute;top:0;bottom:0;left:0;width:var(--gutter-width);background:#20252d;border-right:1px solid var(--line);color:var(--muted);overflow:hidden;pointer-events:none;user-select:none;z-index:2}
+.line-gutter-lines{position:absolute;top:0;left:0;right:0;text-align:right;padding-right:8px;white-space:pre}
+.output .code-editor.line-editor pre,.code-editor.line-editor textarea,.converter-editor.line-editor textarea{left:var(--gutter-width);right:0;width:calc(100% - var(--gutter-width))}
+@media(max-width:900px){.converter-editors{grid-template-columns:1fr}.converter-editor{height:27vh}#converter-issues{max-height:16vh}}
+
+/* Conversion diagnostics are distinct from local PRO syntax checks. */
+#conversion-warning-status{color:var(--amber);border-color:#8a7046;background:transparent;font-size:inherit;min-height:25px}
+#conversion-warning-status[hidden]{display:none!important}
+.conversion-issue-heading{font-size:1rem;color:var(--amber);margin:14px 0 5px}
+.conversion-issue-path{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted);margin-top:4px}
+#issue-dialog{max-height:88vh;overflow:auto}

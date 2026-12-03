@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PTAF Rule Studio",
-  "version": "0.7.4",
+  "version": "0.7.5",
   "description": "Визуальный редактор правил PT AF PRO 4.5.1.",
   "action": {
     "default_title": "Открыть PTAF Rule Studio"

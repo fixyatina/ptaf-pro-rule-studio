@@ -8,6 +8,8 @@ const pred=()=>({kind:"condition",field:"REQUEST_BODY",funcs:[],op:"matches",arg
 const blank=()=>({variables:[],root:group()});
 let doc=blank(),catalog=null,result=null,history=[],future=[],folded=new WeakSet(),variablesFold=false,dragNode=null,menu=null,revision=0,timer,toastTimer,dirty=false;
 let grouping=null;
+// Conversion diagnostics belong to the current rule, not to the PRO validator.
+let conversionWarnings=[];
 let sourceMode=false,sourcePending=false,sourceError="",lastValidText=null,parseTimer=null,blockBusy=false;
 const desktop=false;
 const key=p=>p.join("/");
@@ -16,11 +18,18 @@ const isPrefix=(p,q)=>p.length<=q.length&&p.every((v,i)=>q[i]===v);
 const all=(n,p=[],out=[])=>{out.push([p,n]);if(n.kind==="group")n.children.forEach((c,i)=>all(c,[...p,i],out));return out};
 async function api(path,data){return PTAF_ENGINE.request(path.split("/").pop(),data)}
 function toast(s){$("toast").textContent=s;$("toast").classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").classList.remove("show"),2200)}
-function state(){return {doc:clone(doc),text:lastValidText}}
+function state(){return {doc:clone(doc),text:lastValidText,conversionWarnings:clone(conversionWarnings)}}
 function snapshot(){history.push(state());if(history.length>100)history.shift();future=[];dirty=true}
 function historyButtons(){$("undo").disabled=!history.length||sourcePending;$("redo").disabled=!future.length||sourcePending}
 function cancelTasks(){clearTimeout(timer);clearTimeout(parseTimer);++revision}
+function syncConversionWarnings(){
+const b=$("conversion-warning-status");
+b.hidden=!conversionWarnings.length;
+b.textContent=conversionWarnings.length?"Конвертация: "+conversionWarnings.length+" замеч.":"";
+b.title="Замечания исходной конвертации сохраняются при редактировании; пути относятся к исходному правилу.";
+}
 function syncUI(){
+syncConversionWarnings();
 const w=document.querySelector(".workspace");w.inert=sourcePending;w.classList.toggle("source-pending",sourcePending);
 $("save").disabled=sourcePending;$("restore-code").hidden=!sourcePending;
 $("code").readOnly=blockBusy;
@@ -31,7 +40,7 @@ historyButtons();
 }
 function abandonDraft(){return !sourcePending||confirm("Есть неприменённый текст. Отбросить его?")}
 function change(fn,rerender=true){snapshot();grouping=null;fn();result=null;sourceMode=false;lastValidText=null;historyButtons();if(rerender)render();schedule()}
-function restoreState(s){cancelTasks();doc=s.doc;lastValidText=s.text;sourceMode=s.text!==null;sourcePending=false;sourceError="";blockBusy=false;dirty=true;result=null;grouping=null;folded=new WeakSet();if(sourceMode)setCode(s.text);render();schedule(sourceMode)}
+function restoreState(s){cancelTasks();doc=s.doc;conversionWarnings=clone(s.conversionWarnings||[]);lastValidText=s.text;sourceMode=s.text!==null;sourcePending=false;sourceError="";blockBusy=false;dirty=true;result=null;grouping=null;folded=new WeakSet();if(sourceMode)setCode(s.text);render();schedule(sourceMode)}
 function undo(){if(!history.length||sourcePending)return;future.push(state());restoreState(history.pop())}
 function redo(){if(!future.length||sourcePending)return;history.push(state());restoreState(future.pop())}
 function schedule(preserve=false){
@@ -42,31 +51,48 @@ $("status").className="";$("status").textContent="Проверка…";syncUI();
 async function analyze(rev){try{const a=await api("/api/analyze",doc);if(rev!==revision)return;result=a;blockBusy=false;applyAnalysis(a);syncUI()}catch(e){if(rev!==revision)return;blockBusy=false;$("status").className="bad";$("status").textContent=e.message;syncUI()}}
 async function currentAnalysis(){if(sourcePending)throw Error("Сначала исправьте код или верните код блоков.");cancelTasks();const rev=revision;const a=await api("/api/analyze",doc);if(rev!==revision)throw Error("Правило изменилось во время проверки. Повторите действие.");result=a;blockBusy=false;applyAnalysis(a);syncUI();return a}
 function setCode(s){const el=$("code");if(el.value!==s){const top=el.scrollTop,left=el.scrollLeft;el.value=s;el.scrollTop=top;el.scrollLeft=left}highlight(s)}
-function codeScroll(){const el=$("code"),pre=$("code-highlight");pre.scrollTop=el.scrollTop;pre.scrollLeft=el.scrollLeft}
-function startSourceEdit(){
+function codeScroll(){const el=$("code"),pre=$("code-highlight");pre.scrollTop=el.scrollTop;pre.scrollLeft=el.scrollLeft;globalThis.PTAFLineNumbers?.sync(el)}
+function startSourceEdit(resetWarnings=false){
 if(!catalog)return;
 cancelTasks();dirty=true;sourceMode=true;sourcePending=true;sourceError="";blockBusy=false;closeMenu();syncUI();
 const rev=revision,text=$("code").value;
 highlight(text);$("status").className="";$("status").textContent="Разбор текста…";
-parseTimer=setTimeout(()=>parseSource(rev,text),280);
+parseTimer=setTimeout(()=>parseSource(rev,text,resetWarnings===true),280);
 }
-async function parseSource(rev,text){
+async function parseSource(rev,text,resetWarnings=false){
 try{
 const p=text.trim()?await api("/api/parse",{text}):{doc:blank(),analysis:await api("/api/analyze",blank())};
 if(rev!==revision||$("code").value!==text)return;
 const changed=JSON.stringify(doc)!==JSON.stringify(p.doc);
-if(changed||lastValidText!==text)snapshot();
+if(changed||lastValidText!==text||resetWarnings&&conversionWarnings.length)snapshot();
+if(resetWarnings)conversionWarnings=[];
 if(changed){doc=p.doc;grouping=null;folded=new WeakSet();result=null}
 lastValidText=text;sourceMode=true;sourcePending=false;sourceError="";blockBusy=false;result=null;
 if(changed)render();
 result=p.analysis;applyAnalysis(p.analysis);syncUI()
 }catch(e){if(rev!==revision)return;sourceError=e.message;sourcePending=true;blockBusy=false;$("status").className="bad";$("status").textContent="Ошибка разбора · показаны последние корректные блоки";syncUI()}
 }
+function importConvertedRule(text,issues){
+// Validate before touching history or the current document. No RPC to PTAF.
+const p=PTAF_ENGINE.request("parse",{text});
+if(p.analysis.errors.length)throw Error("Результат содержит ошибки PRO. Передача в редактор отменена.");
+const grouped=new Map();
+for(const i of issues||[]){
+ if(i.level!=="review")continue;
+ const msg=String(i.msg),path=String(i.path||"");
+ if(!grouped.has(msg))grouped.set(msg,{msg,paths:[]});
+ if(path&&!grouped.get(msg).paths.includes(path))grouped.get(msg).paths.push(path);
+}
+cancelTasks();snapshot();doc=p.doc;conversionWarnings=[...grouped.values()];
+lastValidText=text;sourceMode=true;sourcePending=false;sourceError="";blockBusy=false;
+result=null;grouping=null;folded=new WeakSet();
+setCode(text);render();result=p.analysis;applyAnalysis(p.analysis);syncUI();
+}
 function restoreCode(){cancelTasks();sourcePending=false;sourceError="";sourceMode=lastValidText!==null;blockBusy=false;if(sourceMode)setCode(lastValidText);schedule(sourceMode)}
 function applyAnalysis(a){
 if(!sourceMode){setCode(a.code);lastValidText=a.code}
 const n=all(doc.root).filter(([,n])=>n.kind==="condition").length;
-$("status").className=a.errors.length?"bad":a.warnings.length?"":"good";
+$("status").className=a.errors.length?"bad":a.warnings.length||conversionWarnings.length?"":"good";
 $("status").textContent=n+" условий · "+a.errors.length+" ошибок · "+a.warnings.length+" предупреждений";
 document.querySelectorAll(".pred").forEach(el=>{
 const k=el.dataset.path,ctx=a.contexts[k],label=k.split("/").map(i=>+i+1).join(".");
@@ -272,11 +298,11 @@ else{const a=await currentAnalysis();if(a.errors.length&&!confirm("Есть ош
 if(copy){await navigator.clipboard.writeText(text);toast("Правило скопировано")}
 else if(await saveFile("rule.txt",text,"text/plain;charset=utf-8"))toast("Правило сохранено")
 }catch(e){toast(e.message)}}
-async function replaceDoc(newDoc){await api("/api/analyze",newDoc);change(()=>{doc=newDoc;folded=new WeakSet()})}
-$("new").onclick=()=>{if(!abandonDraft())return;if(sourcePending||!dirty||confirm("Создать пустое правило? Текущее можно вернуть стрелкой отмены."))change(()=>{doc=blank();folded=new WeakSet()})};
+async function replaceDoc(newDoc){await api("/api/analyze",newDoc);change(()=>{doc=newDoc;conversionWarnings=[];folded=new WeakSet()})}
+$("new").onclick=()=>{if(!abandonDraft())return;if(sourcePending||!dirty||confirm("Создать пустое правило? Текущее можно вернуть стрелкой отмены."))change(()=>{doc=blank();conversionWarnings=[];folded=new WeakSet()})};
 async function loadFile(name,text){
 if(name.toLowerCase().endsWith(".json"))await replaceDoc(JSON.parse(text));
-else{if($("output").classList.contains("collapsed"))toggleCode();setCode(text);startSourceEdit();$("code").focus()}
+else{if($("output").classList.contains("collapsed"))toggleCode();setCode(text);startSourceEdit(true);$("code").focus()}
 }
 $("open").onclick=()=>$("file").click();
 $("file").onchange=async()=>{const f=$("file").files[0];if(!f)return;try{if(abandonDraft()){await loadFile(f.name,await f.text());toast("Правило открыто")}}catch(e){alert(e.message)}$("file").value=""};
@@ -296,9 +322,21 @@ function resizeCode(h){const max=Math.max(130,document.querySelector("main").cli
 splitter.addEventListener("pointerdown",e=>{if(e.button!==0||$("output").classList.contains("collapsed"))return;e.preventDefault();splitter.setPointerCapture(e.pointerId);const start=e.clientY,h=$("output").getBoundingClientRect().height;const move=ev=>resizeCode(h+start-ev.clientY);const stop=()=>{splitter.removeEventListener("pointermove",move);splitter.removeEventListener("pointerup",stop);splitter.removeEventListener("pointercancel",stop);document.body.classList.remove("resizing")};document.body.classList.add("resizing");splitter.addEventListener("pointermove",move);splitter.addEventListener("pointerup",stop);splitter.addEventListener("pointercancel",stop)});
 splitter.addEventListener("keydown",e=>{if(e.key==="ArrowUp"||e.key==="ArrowDown"){e.preventDefault();resizeCode($("output").getBoundingClientRect().height+(e.key==="ArrowUp"?30:-30))}});
 window.addEventListener("resize",()=>{if(!$("output").classList.contains("collapsed"))resizeCode($("output").getBoundingClientRect().height)});
-$("issues").onclick=async()=>{try{const a=await currentAnalysis(),l=$("issue-list");l.replaceChildren();for(const e of a.errors)l.append(E("div","issue-row",e));for(const e of a.warnings)l.append(E("div","issue-row warn",e));if(!a.errors.length&&!a.warnings.length)l.append(E("p","","Ошибок локальной проверки нет."));$("issue-dialog").showModal()}catch(e){toast(e.message)}};
+async function openIssues(){
+const l=$("issue-list");let a=null,error="";
+try{a=await currentAnalysis()}catch(e){error=e.message;if(!conversionWarnings.length){toast(error);return}}
+l.replaceChildren();
+if(error)l.append(E("div","issue-row",error));
+if(a){for(const e of a.errors)l.append(E("div","issue-row",e));for(const e of a.warnings)l.append(E("div","issue-row warn",e));if(!a.errors.length&&!a.warnings.length)l.append(E("p","","Ошибок и предупреждений локальной проверки PRO нет."))}
+if(conversionWarnings.length){
+l.append(E("h3","conversion-issue-heading","Замечания конвертации ("+conversionWarnings.length+")"),E("p","muted","Сохраняются при редактировании. Пути относятся к исходному правилу 3.7.4, а не к текущим блокам. Проверьте эквивалентность на стенде."));
+for(const w of conversionWarnings){const row=E("div","issue-row warn");row.append(E("div","",w.msg));if(w.paths.length)row.append(E("small","conversion-issue-path",w.paths.join("\n")));l.append(row)}
+}
+$("issue-dialog").showModal();
+}
+$("issues").onclick=openIssues;$("conversion-warning-status").onclick=openIssues;
 $("close-issues").onclick=()=>$("issue-dialog").close();$("close-help").onclick=()=>$("help-dialog").close();
-document.addEventListener("keydown",e=>{if(e.ctrlKey&&e.key.toLowerCase()==="s"){e.preventDefault();if(!$("save").hidden)$("save").click()}if(e.ctrlKey&&!["INPUT","TEXTAREA","SELECT"].includes(document.activeElement?.tagName)){if(e.key.toLowerCase()==="z"){e.preventDefault();e.shiftKey?redo():undo()}if(e.key.toLowerCase()==="y"){e.preventDefault();redo()}}});
+document.addEventListener("keydown",e=>{if($("converter-dialog")?.open)return;if(e.ctrlKey&&e.key.toLowerCase()==="s"){e.preventDefault();if(!$("save").hidden)$("save").click()}if(e.ctrlKey&&!["INPUT","TEXTAREA","SELECT"].includes(document.activeElement?.tagName)){if(e.key.toLowerCase()==="z"){e.preventDefault();e.shiftKey?redo():undo()}if(e.key.toLowerCase()==="y"){e.preventDefault();redo()}}});
 window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue=""}});
 let helpSection="";
 function helpSections(){

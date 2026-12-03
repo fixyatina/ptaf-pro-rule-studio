@@ -91,7 +91,7 @@
    const previous=current.value;
    if(previous!==code&&previous.trim()&&!confirm('Заменить текущее правило в редакторе?'+(sourcePending?' Неприменённый текст будет потерян.':' Предыдущее правило можно вернуть через Undo.')))return;
    if(review&&!confirm('Есть замечания к конвертации. Передать черновик в редактор для проверки?'))return;
-   setCode(code);startSourceEdit();dialog.close();current.focus();
+   importConvertedRule(code,conversion.issues);dialog.close();current.focus();
    toast('Правило передано в редактор. На стенд не отправлено.');
   }catch(e){el('notice').textContent=e.message}
  });

@@ -205,3 +205,10 @@ footer{flex-wrap:wrap}
 .line-gutter-lines{position:absolute;top:0;left:0;right:0;text-align:right;padding-right:8px;white-space:pre}
 .output .code-editor.line-editor pre,.code-editor.line-editor textarea,.converter-editor.line-editor textarea{left:var(--gutter-width);right:0;width:calc(100% - var(--gutter-width))}
 @media(max-width:900px){.converter-editors{grid-template-columns:1fr}.converter-editor{height:27vh}#converter-issues{max-height:16vh}}
+
+/* Conversion diagnostics are distinct from local PRO syntax checks. */
+#conversion-warning-status{color:var(--amber);border-color:#8a7046;background:transparent;font-size:inherit;min-height:25px}
+#conversion-warning-status[hidden]{display:none!important}
+.conversion-issue-heading{font-size:1rem;color:var(--amber);margin:14px 0 5px}
+.conversion-issue-path{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted);margin-top:4px}
+#issue-dialog{max-height:88vh;overflow:auto}

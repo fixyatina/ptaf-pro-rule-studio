@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "PTAF Rule Studio",
+  "version": "0.7.4",
+  "description": "Визуальный редактор правил PT AF PRO 4.5.1.",
+  "action": {
+    "default_title": "Открыть PTAF Rule Studio"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'none'"
+  },
+  "permissions": [
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+  "http://*/*",
+  "https://*/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "minimum_chrome_version": "106"
+}

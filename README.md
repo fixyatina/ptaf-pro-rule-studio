@@ -1,6 +1,7 @@
 # PTAF Rule Studio
 
 Визуальный конструктор пользовательских правил для Positive Technologies Application Firewall (PTAF).
+![Скриншот интерфейса](images/screenshot.png)
 
 ## Что делает
 
